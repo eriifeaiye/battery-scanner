@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Battery Cell Scanner</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/zxing-library/0.20.0/index.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --accent: #22c55e;
+    --accent-dim: #16a34a;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+  }
+  h1 { font-size: 1.2rem; margin: 8px 0 4px; text-align: center; }
+  p.sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 16px; text-align: center; max-width: 420px; }
+  #video-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    aspect-ratio: 1 / 1;
+    background: #000;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 2px solid var(--panel);
+  }
+  video { width: 100%; height: 100%; object-fit: cover; }
+  #frame {
+    position: absolute;
+    top: 15%; left: 15%; right: 15%; bottom: 15%;
+    border: 2px solid var(--accent);
+    border-radius: 12px;
+    pointer-events: none;
+  }
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+    width: 100%;
+    max-width: 420px;
+  }
+  button {
+    flex: 1;
+    padding: 14px;
+    border: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #startBtn { background: var(--accent); color: #052e16; }
+  #stopBtn { background: var(--panel); color: var(--text); }
+  #manualBtn { background: transparent; color: var(--muted); border: 1px solid var(--panel); }
+  #status {
+    margin-top: 14px;
+    font-size: 0.9rem;
+    color: var(--muted);
+    min-height: 1.2em;
+    text-align: center;
+  }
+  #result {
+    margin-top: 16px;
+    width: 100%;
+    max-width: 420px;
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 16px;
+    display: none;
+  }
+  #result.show { display: block; }
+  #result code {
+    display: block;
+    word-break: break-all;
+    background: #0f172a;
+    padding: 10px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    margin-bottom: 12px;
+  }
+  #openBtn {
+    display: block;
+    text-align: center;
+    background: var(--accent);
+    color: #052e16;
+    text-decoration: none;
+    padding: 14px;
+    border-radius: 10px;
+    font-weight: 700;
+  }
+  #manualEntry {
+    display: none;
+    width: 100%;
+    max-width: 420px;
+    margin-top: 16px;
+  }
+  #manualEntry.show { display: block; }
+  #manualEntry input {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--panel);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 1rem;
+    margin-bottom: 10px;
+  }
+  .history {
+    width: 100%;
+    max-width: 420px;
+    margin-top: 24px;
+  }
+  .history h2 { font-size: 0.9rem; color: var(--muted); margin-bottom: 8px; }
+  .history-item {
+    background: var(--panel);
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    font-size: 0.8rem;
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+  }
+  .history-item a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<h1>🔋 Battery Cell Scanner</h1>
+<p class="sub">Scan the QR / Data Matrix code on the cell. It'll open GobelPower's decoder with the code already filled in — decode there, then tap the "Save to Sheet" bookmarklet (setup below) to log it.</p>
+
+<div id="video-wrap">
+  <video id="video" playsinline></video>
+  <div id="frame"></div>
+</div>
+
+<div class="controls">
+  <button id="startBtn">Start Camera</button>
+  <button id="stopBtn">Stop</button>
+</div>
+<button id="manualBtn" style="margin-top:10px;width:100%;max-width:420px;">Type code manually instead</button>
+
+<div id="status"></div>
+
+<div id="result">
+  <div style="font-size:0.8rem;color:var(--muted);margin-bottom:6px;">Detected code:</div>
+  <code id="codeText"></code>
+  <a id="openBtn" href="#" target="_blank" rel="noopener">Open in GobelPower Decoder →</a>
+</div>
+
+<div id="manualEntry">
+  <input id="manualInput" placeholder="Paste or type the 24/19-digit code" autocomplete="off" autocapitalize="off">
+  <button id="manualSubmit" style="width:100%;background:var(--accent);color:#052e16;">Decode This Code</button>
+</div>
+
+<div class="history" id="historyWrap" style="display:none;">
+  <h2>This session</h2>
+  <div id="historyList"></div>
+</div>
+
+<script>
+// ---- CONFIG ----
+// Paste your Apps Script Web App URL here (from Setup Guide Step 1). Ends in /exec.
+const WEB_APP_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';
+// ----------------
+
+const { BrowserMultiFormatReader, DecodeHintType, BarcodeFormat } = ZXing;
+
+const hints = new Map();
+hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+  BarcodeFormat.QR_CODE,
+  BarcodeFormat.DATA_MATRIX,
+  BarcodeFormat.CODE_128,
+  BarcodeFormat.CODE_39
+]);
+hints.set(DecodeHintType.TRY_HARDER, true);
+
+const reader = new BrowserMultiFormatReader(hints);
+const video = document.getElementById('video');
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+const codeText = document.getElementById('codeText');
+const openBtn = document.getElementById('openBtn');
+const historyList = document.getElementById('historyList');
+const historyWrap = document.getElementById('historyWrap');
+
+let scanning = false;
+let history = [];
+
+function cleanCode(raw) {
+  // Strip whitespace and anything that isn't alphanumeric
+  return raw.trim().replace(/[^a-zA-Z0-9]/g, '');
+}
+
+function handleDetected(rawText) {
+  const code = cleanCode(rawText);
+  showResult(code);
+  stopScan();
+}
+
+function writeSerialToSheet(code) {
+  if (!WEB_APP_URL || WEB_APP_URL.indexOf('PASTE_') === 0) {
+    statusEl.textContent = 'Scanned, but WEB_APP_URL is not set — see setup guide. Code: ' + code;
+    return;
+  }
+  fetch(WEB_APP_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ Code: code })
+  }).catch(() => { /* no-cors gives an opaque response either way */ });
+}
+
+function showResult(code) {
+  codeText.textContent = code;
+  const url = 'https://www.gobelpower.com/lifepo4_decoder.html?code=' + encodeURIComponent(code);
+  openBtn.href = url;
+  resultEl.classList.add('show');
+
+  // Write the serial to the sheet immediately, before decoding
+  writeSerialToSheet(code);
+
+  history.unshift({ code, url, time: new Date().toLocaleTimeString() });
+  historyWrap.style.display = 'block';
+  historyList.innerHTML = history.slice(0, 8).map(h =>
+    `<div class="history-item"><span>${h.time} — ${h.code.slice(0,10)}...</span><a href="${h.url}" target="_blank">open</a></div>`
+  ).join('');
+
+  // Auto-open the decoder in a new tab
+  window.open(url, '_blank');
+}
+
+async function startScan() {
+  statusEl.textContent = 'Starting camera…';
+  document.getElementById('manualEntry').classList.remove('show');
+  try {
+    const devices = await BrowserMultiFormatReader.listVideoInputDevices();
+    const backCam = devices.find(d => /back|environment|rear/i.test(d.label)) || devices[devices.length - 1];
+    scanning = true;
+    reader.decodeFromVideoDevice(backCam ? backCam.deviceId : undefined, video, (result, err) => {
+      if (result && scanning) {
+        handleDetected(result.getText());
+      }
+    });
+    statusEl.textContent = 'Point the camera at the metal code plate…';
+  } catch (e) {
+    statusEl.textContent = 'Camera error: ' + e.message + ' — try manual entry below.';
+  }
+}
+
+function stopScan() {
+  scanning = false;
+  reader.reset();
+  statusEl.textContent = 'Stopped.';
+}
+
+document.getElementById('startBtn').addEventListener('click', startScan);
+document.getElementById('stopBtn').addEventListener('click', stopScan);
+
+document.getElementById('manualBtn').addEventListener('click', () => {
+  stopScan();
+  document.getElementById('manualEntry').classList.toggle('show');
+});
+
+document.getElementById('manualSubmit').addEventListener('click', () => {
+  const val = document.getElementById('manualInput').value;
+  if (val.trim()) showResult(cleanCode(val));
+});
+</script>
+
+</body>
+</html>
