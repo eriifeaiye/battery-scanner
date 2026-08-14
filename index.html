@@ -246,7 +246,7 @@ async function startScan() {
   statusEl.textContent = 'Starting camera…';
   document.getElementById('manualEntry').classList.remove('show');
   try {
-    const devices = await BrowserMultiFormatReader.listVideoInputDevices();
+    const devices = await reader.listVideoInputDevices();
     const backCam = devices.find(d => /back|environment|rear/i.test(d.label)) || devices[devices.length - 1];
     scanning = true;
     reader.decodeFromVideoDevice(backCam ? backCam.deviceId : undefined, video, (result, err) => {
