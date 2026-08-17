@@ -147,14 +147,93 @@ window.onerror = function(msg, src, line, col, err) {
     color: var(--muted);
   }
   .history-item a { color: var(--accent); text-decoration: none; }
+  .recommended-box {
+    width: 100%;
+    max-width: 420px;
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .recommended-box .tag {
+    display: inline-block;
+    background: var(--accent);
+    color: #052e16;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 20px;
+    margin-bottom: 10px;
+    letter-spacing: 0.03em;
+  }
+  .recommended-box h2 { font-size: 1rem; margin: 0 0 10px; }
+  .recommended-box ol { margin: 0 0 14px; padding-left: 20px; color: var(--text); font-size: 0.88rem; }
+  .recommended-box li { margin-bottom: 6px; }
+  .platform-toggle {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .platform-toggle button {
+    flex: 1;
+    padding: 8px;
+    font-size: 0.85rem;
+    border-radius: 8px;
+    background: #0f172a;
+    color: var(--muted);
+    border: 1px solid #263149;
+  }
+  .platform-toggle button.active {
+    background: var(--accent);
+    color: #052e16;
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+  details.fallback {
+    width: 100%;
+    max-width: 420px;
+    margin-top: 4px;
+  }
+  details.fallback summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.85rem;
+    padding: 6px 0;
+  }
 </style>
 </head>
 <body>
 
 <h1>🔋 Battery Cell Scanner</h1>
-<p class="sub">Scan the QR / Data Matrix code on the cell. It'll open GobelPower's decoder with the code already filled in — decode there, then tap the "Save to Sheet" bookmarklet (setup below) to log it.</p>
+<p class="sub">The tiny codes on small cells are usually too small for an in-browser camera to focus on reliably — your phone's <b>built-in</b> scanner (Camera app on iPhone, Google Lens on Android) does much better. Use it to grab the code, paste it below, then tap the "Save to Sheet" bookmarklet (setup in the guide) to log it.</p>
+
+<div class="recommended-box">
+  <span class="tag">RECOMMENDED — WORKS BEST FOR SMALL CODES</span>
+  <div class="platform-toggle">
+    <button id="tabIphone" class="active">📱 iPhone</button>
+    <button id="tabAndroid">🤖 Android</button>
+  </div>
+  <ol id="iosSteps">
+    <li>Open the <b>Camera</b> app and point it at the code until you see a yellow "Search '...'" banner appear on screen.</li>
+    <li><b>Press and hold</b> the banner — a preview pops up with a <b>Copy</b> option. Tap it.<br>(If no Copy option shows, tap the banner instead — it opens Safari with the full code already in the search bar, ready to copy from there.)</li>
+    <li>Come back here, tap into the box below, and paste.</li>
+  </ol>
+  <ol id="androidSteps" style="display:none;">
+    <li>Open <b>Google Lens</b> (in the Google app, or long-press your home button/search bar on many phones).</li>
+    <li>Point it at the code — it should show a "Search barcode" chip. Tap the shutter button.</li>
+    <li>On the results screen, tap into the search box at the top (it's pre-filled with the decoded text) — select all and copy.</li>
+    <li>Come back here, tap into the box below, and paste.</li>
+  </ol>
+  <input id="quickPaste" placeholder="Paste the copied code here" autocomplete="off" autocapitalize="off" style="width:100%;padding:12px;border-radius:10px;border:1px solid #263149;background:#0f172a;color:var(--text);font-size:1rem;margin-bottom:10px;box-sizing:border-box;">
+  <button id="quickDecodeBtn" style="width:100%;background:var(--accent);color:#052e16;padding:14px;border:none;border-radius:10px;font-weight:700;font-size:1rem;">Decode This Code →</button>
+</div>
+
+<details class="fallback">
+  <summary>Or try the in-browser camera / photo scanner (works for larger codes, less reliable for tiny ones)</summary>
 
 <div id="video-wrap">
+
   <video id="video" playsinline></video>
   <div id="frame"></div>
 </div>
@@ -172,6 +251,8 @@ window.onerror = function(msg, src, line, col, err) {
 <p style="font-size:0.8rem;color:var(--muted);text-align:center;max-width:420px;margin:8px auto 0;">
   Codes on small cells can be too tiny for the live camera to focus on. This opens your phone's regular camera — pinch to zoom and tap to focus like normal, then take the photo.
 </p>
+
+</details>
 
 <div id="status"></div>
 
@@ -316,6 +397,24 @@ document.getElementById('photoInput').addEventListener('change', (e) => {
   };
   img.src = objectUrl;
   e.target.value = '';
+});
+
+document.getElementById('tabIphone').addEventListener('click', () => {
+  document.getElementById('tabIphone').classList.add('active');
+  document.getElementById('tabAndroid').classList.remove('active');
+  document.getElementById('iosSteps').style.display = '';
+  document.getElementById('androidSteps').style.display = 'none';
+});
+document.getElementById('tabAndroid').addEventListener('click', () => {
+  document.getElementById('tabAndroid').classList.add('active');
+  document.getElementById('tabIphone').classList.remove('active');
+  document.getElementById('androidSteps').style.display = '';
+  document.getElementById('iosSteps').style.display = 'none';
+});
+
+document.getElementById('quickDecodeBtn').addEventListener('click', () => {
+  const val = document.getElementById('quickPaste').value;
+  if (val.trim()) showResult(cleanCode(val));
 });
 </script>
 
