@@ -165,6 +165,14 @@ window.onerror = function(msg, src, line, col, err) {
 </div>
 <button id="manualBtn" style="margin-top:10px;width:100%;max-width:420px;">Type code manually instead</button>
 
+<label for="photoInput" id="photoBtn" style="display:block;margin-top:10px;width:100%;max-width:420px;padding:14px;border-radius:10px;border:1px solid var(--panel);background:var(--panel);color:var(--text);text-align:center;font-weight:600;cursor:pointer;box-sizing:border-box;">
+  📷 Take a close-up photo instead
+</label>
+<input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;">
+<p style="font-size:0.8rem;color:var(--muted);text-align:center;max-width:420px;margin:8px auto 0;">
+  Codes on small cells can be too tiny for the live camera to focus on. This opens your phone's regular camera — pinch to zoom and tap to focus like normal, then take the photo.
+</p>
+
 <div id="status"></div>
 
 <div id="result">
@@ -249,7 +257,15 @@ async function startScan() {
     const devices = await reader.listVideoInputDevices();
     const backCam = devices.find(d => /back|environment|rear/i.test(d.label)) || devices[devices.length - 1];
     scanning = true;
-    reader.decodeFromVideoDevice(backCam ? backCam.deviceId : undefined, video, (result, err) => {
+    const constraints = {
+      video: {
+        deviceId: backCam ? { exact: backCam.deviceId } : undefined,
+        facingMode: backCam ? undefined : { ideal: 'environment' },
+        width: { ideal: 3840 },
+        height: { ideal: 2160 }
+      }
+    };
+    await reader.decodeFromConstraints(constraints, video, (result, err) => {
       if (result && scanning) {
         handleDetected(result.getText());
       }
@@ -277,6 +293,29 @@ document.getElementById('manualBtn').addEventListener('click', () => {
 document.getElementById('manualSubmit').addEventListener('click', () => {
   const val = document.getElementById('manualInput').value;
   if (val.trim()) showResult(cleanCode(val));
+});
+
+document.getElementById('photoInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  stopScan();
+  statusEl.textContent = 'Reading photo…';
+  const img = new Image();
+  const objectUrl = URL.createObjectURL(file);
+  img.onload = () => {
+    reader.decodeFromImageElement(img)
+      .then(result => { handleDetected(result.getText()); })
+      .catch(() => {
+        statusEl.textContent = 'No code found in that photo — try getting the code more centered/in-focus, or use manual entry below.';
+      })
+      .finally(() => { URL.revokeObjectURL(objectUrl); });
+  };
+  img.onerror = () => {
+    statusEl.textContent = 'Could not load that photo — try again.';
+    URL.revokeObjectURL(objectUrl);
+  };
+  img.src = objectUrl;
+  e.target.value = '';
 });
 </script>
 
