@@ -220,6 +220,21 @@ window.onerror = function(msg, src, line, col, err) {
   <button id="quickDecodeBtn" style="width:100%;background:#0f172a;color:var(--text);border:1px solid var(--accent);padding:14px;border-radius:10px;font-weight:700;font-size:1rem;">Decode This Code →</button>
 </div>
 
+<div class="recommended-box" style="border-color:#0ea5e9;">
+  <span class="tag" style="background:#0ea5e9;color:#082f49;">ANDROID CHROME: STEP 2 — PREP THE ROW FOR THE SHEET</span>
+  <p style="font-size:0.85rem;color:var(--text);margin:6px 0 12px;">
+    On some Android phones (confirmed on Itel A100 and similar), Chrome blocks the "Copy for Sheet" bookmark from running at all. If tapping that bookmark does nothing — no popup, no error — use this instead.
+  </p>
+  <ol style="margin:0 0 14px;padding-left:20px;color:var(--text);font-size:0.88rem;">
+    <li>On the GobelPower decoder page (after it's decoded), select all the text on the page and copy it — press and hold anywhere on the page, tap <b>Select All</b>, then <b>Copy</b>.</li>
+    <li>Come back here and paste it into the box below.</li>
+    <li>Tap <b>Prepare Row for Sheet</b>.</li>
+    <li>Paste into the Sheet as usual.</li>
+  </ol>
+  <textarea id="decodedPasteArea" placeholder="Paste the whole decoded GobelPower page text here" rows="4" style="width:100%;padding:12px;border-radius:10px;border:1px solid #263149;background:#0f172a;color:var(--text);font-size:0.9rem;margin-bottom:10px;box-sizing:border-box;font-family:inherit;resize:vertical;"></textarea>
+  <button id="prepRowBtn" style="width:100%;background:#0ea5e9;color:#082f49;padding:14px;border:none;border-radius:10px;font-weight:700;font-size:1rem;">Prepare Row for Sheet →</button>
+</div>
+
 <h2 style="font-size:1rem;margin:0 0 10px;text-align:center;color:var(--muted);">Or use the built-in camera scanner:</h2>
 <p style="font-size:0.85rem;color:#f59e0b;text-align:center;max-width:420px;margin:0 auto 12px;">
   ⚠️ Your cells' codes are usually too small for this to focus on reliably — use the method above instead unless this one works for you.
@@ -506,6 +521,58 @@ document.getElementById('pasteClipboardBtn').addEventListener('click', async () 
     }
   } catch (err) {
     alert("Couldn't read the clipboard automatically (your phone may have blocked it). Please paste manually into the box below instead.");
+  }
+});
+
+// Android-Chrome fallback: parses pasted GobelPower page text the same way
+// the "Copy for Sheet" bookmarklet does, but runs on our own page instead
+// of being injected into GobelPower's — so it isn't affected by Chrome
+// blocking javascript: bookmarklets on some Android devices.
+function parseDecodedPageText(text) {
+  const labels = ["Manufacturer","Product Type","Battery Type","Nominal Capacity","Nominal Voltage","Production Date","Manufacturer Website"];
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const data = {};
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = 0; j < labels.length; j++) {
+      const lab = labels[j];
+      if (lines[i].indexOf(lab + ':') === 0) {
+        const v = lines[i].substring((lab + ':').length).trim();
+        if (v) data[lab] = v;
+        else if (lines[i+1] && labels.indexOf(lines[i+1].replace(':','')) === -1) data[lab] = lines[i+1];
+      } else if (lines[i] === lab + ':' && lines[i+1] && labels.indexOf(lines[i+1].replace(':','')) === -1) {
+        data[lab] = lines[i+1];
+      }
+    }
+  }
+  const codeLine = lines.filter(l => l.indexOf('Code:') === 0)[0];
+  const code = codeLine ? codeLine.substring('Code:'.length).trim() : '';
+  return { code, data };
+}
+
+document.getElementById('prepRowBtn').addEventListener('click', () => {
+  const text = document.getElementById('decodedPasteArea').value;
+  if (!text.trim()) {
+    alert('Paste the decoded GobelPower page text into the box first.');
+    return;
+  }
+  const { code, data } = parseDecodedPageText(text);
+  const row = [code, data['Manufacturer']||'', data['Product Type']||'', data['Battery Type']||'',
+    data['Nominal Capacity']||'', data['Nominal Voltage']||'', data['Production Date']||'',
+    data['Manufacturer Website']||''].join('\t');
+
+  function showFallback() {
+    prompt('Select all and copy, then paste into the sheet:', row);
+  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(row).then(() => {
+        alert('Copied to clipboard!\n\nGo to the Sheet, tap the first empty cell under Serial Number, and paste.');
+      }).catch(showFallback);
+    } else {
+      showFallback();
+    }
+  } catch (e) {
+    showFallback();
   }
 });
 </script>
